@@ -95,6 +95,7 @@ body {
   background: rgba(36,5,9,0.65); padding: 0.2rem 0.5rem; border-radius: 999px;
 }
 .camera-frame__status { position: absolute; bottom: 0.8rem; left: 0.8rem; right: 0.8rem; margin: 0; font-size: 0.85rem; text-align: center; }
+.done-message { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.6rem, 5vw, 2.2rem); color: var(--gold); margin: 1.2rem 0 0; }
 """
 
 # ---------------------------------------------------------------------------
@@ -211,6 +212,7 @@ function getElements() {
     controlsIdle: document.getElementById("controls-idle"),
     controlsLive: document.getElementById("controls-live"),
     controlsDone: document.getElementById("controls-done"),
+    doneMessage: document.getElementById("done-message"),
     startBtn: document.getElementById("start-btn"),
     captureBtn: document.getElementById("capture-btn"),
     retakeBtn: document.getElementById("retake-btn"),
@@ -228,6 +230,7 @@ function showState(els, state) {
   els.video.hidden = isDone;
   els.canvas.hidden = !isDone;
   els.guide.hidden = isDone;
+  els.doneMessage.hidden = !isDone;
 }
 
 function describeCameraError(error) {
@@ -329,6 +332,17 @@ function drawThreadBand(ctx, x, y, radius) {
   ctx.ellipse(x, y, radius * 0.85, radius * 0.26, 0, 0, Math.PI * 2);
   ctx.stroke();
 
+  // Braided look: short alternating gold/cream dashes layered on top of
+  // the solid red base, mimicking twisted thread instead of a flat band.
+  ctx.save();
+  ctx.setLineDash([radius * 0.09, radius * 0.09]);
+  ctx.lineWidth = radius * 0.08;
+  ctx.strokeStyle = "#E8B84B";
+  ctx.beginPath();
+  ctx.ellipse(x, y, radius * 0.85, radius * 0.26, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
   // Sheen: a lighter partial arc along the top edge suggests woven thread
   // catching light, rather than a flat-filled ring.
   ctx.strokeStyle = "rgba(255, 214, 170, 0.35)";
@@ -358,6 +372,24 @@ function drawBead(ctx, x, y, beadRadius, baseColor, highlightColor) {
   ctx.restore();
 }
 
+function drawFlowerMotif(ctx, x, y, petalRadius, petalColor) {
+  // Six petals arranged around the center — this sits *behind* the focal
+  // bead (drawn after) so it reads as a backing flower the bead is set
+  // into, the way real rakhi centerpieces are layered.
+  const petalCount = 6;
+  ctx.save();
+  ctx.fillStyle = petalColor;
+  for (let i = 0; i < petalCount; i++) {
+    const angle = (i / petalCount) * Math.PI * 2;
+    const px = x + Math.cos(angle) * petalRadius * 0.7;
+    const py = y + Math.sin(angle) * petalRadius * 0.7;
+    ctx.beginPath();
+    ctx.ellipse(px, py, petalRadius * 0.55, petalRadius * 0.32, angle, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawBeadRow(ctx, x, y, radius) {
   const gold = { base: "#B8860B", highlight: "#F4D06F" };
   const maroon = { base: "#7A1520", highlight: "#D65D5D" };
@@ -367,16 +399,59 @@ function drawBeadRow(ctx, x, y, radius) {
   // Narrower spread and shallower arc than before, to stay within the
   // flatter band's width instead of overflowing past its edges.
   const spread = radius * 1.1;
+  const positions = [];
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1); // 0..1 across the row
     const bx = x + (t - 0.5) * spread;
     const arc = Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.5) * 2, 2)));
     const by = y - radius * 0.16 * arc;
-    const isCenter = i === Math.floor(count / 2);
-    const palette = isCenter ? focal : i % 2 === 0 ? gold : maroon;
-    const beadRadius = isCenter ? radius * 0.16 : radius * 0.1;
-    drawBead(ctx, bx, by, beadRadius, palette.base, palette.highlight);
+    positions.push({ bx, by, isCenter: i === Math.floor(count / 2) });
   }
+
+  // Flower backing goes down first so the focal bead sits "in" it rather
+  // than the two competing as separate flat shapes.
+  const centerPos = positions.find((p) => p.isCenter);
+  drawFlowerMotif(ctx, centerPos.bx, centerPos.by, radius * 0.3, "#F6D28A");
+
+  // Small gold accent rings between neighboring beads add texture without
+  // competing for attention with the beads themselves.
+  ctx.save();
+  ctx.strokeStyle = "rgba(212, 160, 23, 0.55)";
+  ctx.lineWidth = Math.max(1, radius * 0.02);
+  for (let i = 0; i < positions.length - 1; i++) {
+    const midX = (positions[i].bx + positions[i + 1].bx) / 2;
+    const midY = (positions[i].by + positions[i + 1].by) / 2;
+    ctx.beginPath();
+    ctx.arc(midX, midY, radius * 0.04, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  positions.forEach(({ bx, by, isCenter }, i) => {
+    const palette = isCenter ? focal : i % 2 === 0 ? gold : maroon;
+    const beadRadius = isCenter ? radius * 0.19 : radius * 0.1;
+    drawBead(ctx, bx, by, beadRadius, palette.base, palette.highlight);
+  });
+}
+
+function drawTassel(ctx, x, y, length, color) {
+  // A handful of slightly diverging strands reads as a tassel; a single
+  // dot at the tail end (the previous version) reads as a bead, not trim.
+  const strandCount = 5;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1, length * 0.06);
+  ctx.lineCap = "round";
+  for (let i = 0; i < strandCount; i++) {
+    const spreadAngle = (i - (strandCount - 1) / 2) * 0.12;
+    const endX = x + Math.sin(spreadAngle) * length * 0.3;
+    const endY = y + length;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawTails(ctx, x, y, radius) {
@@ -392,6 +467,7 @@ function drawTails(ctx, x, y, radius) {
     ctx.quadraticCurveTo(x + dir * radius * 1.2, y + radius * 0.8, endX, y + radius * 1.5);
     ctx.stroke();
     drawBead(ctx, endX, y + radius * 1.5, radius * 0.08, "#B8860B", "#F4D06F");
+    drawTassel(ctx, endX, y + radius * 1.58, radius * 0.4, "#A81C24");
   });
   ctx.restore();
 }
@@ -498,6 +574,7 @@ CAMERA_HTML = BASE_HEAD + """
     <canvas id="canvas" class="camera-frame__canvas" hidden></canvas>
     <p class="camera-frame__status" id="camera-status">Camera is off</p>
   </div>
+  <p class="done-message" id="done-message" hidden>Happy Rakhi!! &#127881;</p>
   <div class="controls" id="controls-idle">
     <button class="btn btn--primary" id="start-btn" type="button">Turn on camera</button>
   </div>
