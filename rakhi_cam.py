@@ -12,6 +12,7 @@ Run:
 Camera access requires https:// or localhost — see the note at the
 bottom of this file for getting a shareable https link.
 """
+
 import os
 from flask import Flask, render_template_string, Response
 
@@ -85,7 +86,7 @@ body {
 }
 .camera-frame video, .camera-frame__canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wrist-guide {
-  position: absolute; top: 55%; left: 50%; width: 42%; aspect-ratio: 1;
+  position: absolute; top: 55%; left: 50%; width: 32%; aspect-ratio: 1;
   transform: translate(-50%, -50%); border: 2px dashed var(--gold); border-radius: 50%;
   display: flex; align-items: center; justify-content: center; pointer-events: none;
 }
@@ -171,8 +172,8 @@ function handleSubmit(event) {
     ? "Good, now you can go to the next step!"
     : "Well done! (Though honestly, even if you'd written 0, I'd probably have been generous enough to let you through \\uD83D\\uDE0F)";
   setFeedback(message, "correct");
-  document.getElementById("submit-btn").disabled = true;
-  window.setTimeout(() => { window.location.href = "/camera"; }, 1600);
+  document.getElementById("submit-btn").hidden = true;
+  document.getElementById("next-btn").hidden = false;
 }
 
 // If they switch tabs to reach for a calculator (or hit the browser's back
@@ -320,18 +321,20 @@ function mapGuideToVideoCoords(video, guideEl, frameEl) {
 function drawThreadBand(ctx, x, y, radius) {
   ctx.save();
   ctx.strokeStyle = "#A81C24";
-  ctx.lineWidth = radius * 0.24;
+  ctx.lineWidth = radius * 0.16;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.ellipse(x, y, radius * 1.05, radius * 0.4, 0, 0, Math.PI * 2);
+  // Flatter, narrower ellipse than before — a tall band read as a
+  // floating ring rather than something actually wrapped around a wrist.
+  ctx.ellipse(x, y, radius * 0.85, radius * 0.26, 0, 0, Math.PI * 2);
   ctx.stroke();
 
   // Sheen: a lighter partial arc along the top edge suggests woven thread
   // catching light, rather than a flat-filled ring.
   ctx.strokeStyle = "rgba(255, 214, 170, 0.35)";
-  ctx.lineWidth = radius * 0.06;
+  ctx.lineWidth = radius * 0.04;
   ctx.beginPath();
-  ctx.ellipse(x, y - radius * 0.1, radius * 0.98, radius * 0.34, 0, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.ellipse(x, y - radius * 0.06, radius * 0.8, radius * 0.22, 0, Math.PI * 1.15, Math.PI * 1.85);
   ctx.stroke();
   ctx.restore();
 }
@@ -361,15 +364,17 @@ function drawBeadRow(ctx, x, y, radius) {
   const focal = { base: "#C46A12", highlight: "#F6A94F" };
 
   const count = 7;
-  const spread = radius * 1.4;
+  // Narrower spread and shallower arc than before, to stay within the
+  // flatter band's width instead of overflowing past its edges.
+  const spread = radius * 1.1;
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1); // 0..1 across the row
     const bx = x + (t - 0.5) * spread;
     const arc = Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.5) * 2, 2)));
-    const by = y - radius * 0.28 * arc;
+    const by = y - radius * 0.16 * arc;
     const isCenter = i === Math.floor(count / 2);
     const palette = isCenter ? focal : i % 2 === 0 ? gold : maroon;
-    const beadRadius = isCenter ? radius * 0.26 : radius * 0.15;
+    const beadRadius = isCenter ? radius * 0.16 : radius * 0.1;
     drawBead(ctx, bx, by, beadRadius, palette.base, palette.highlight);
   }
 }
@@ -377,16 +382,16 @@ function drawBeadRow(ctx, x, y, radius) {
 function drawTails(ctx, x, y, radius) {
   ctx.save();
   ctx.strokeStyle = "#A81C24";
-  ctx.lineWidth = Math.max(2, radius * 0.07);
+  ctx.lineWidth = Math.max(2, radius * 0.05);
   ctx.lineCap = "round";
   [-1, 1].forEach((dir) => {
-    const startX = x + dir * radius * 1.0;
-    const endX = x + dir * radius * 1.15;
+    const startX = x + dir * radius * 0.8;
+    const endX = x + dir * radius * 0.9;
     ctx.beginPath();
-    ctx.moveTo(startX, y + radius * 0.15);
-    ctx.quadraticCurveTo(x + dir * radius * 1.7, y + radius * 1.3, endX, y + radius * 2.3);
+    ctx.moveTo(startX, y + radius * 0.1);
+    ctx.quadraticCurveTo(x + dir * radius * 1.2, y + radius * 0.8, endX, y + radius * 1.5);
     ctx.stroke();
-    drawBead(ctx, endX, y + radius * 2.3, radius * 0.12, "#B8860B", "#F4D06F");
+    drawBead(ctx, endX, y + radius * 1.5, radius * 0.08, "#B8860B", "#F4D06F");
   });
   ctx.restore();
 }
@@ -478,6 +483,7 @@ CHALLENGE_HTML = BASE_HEAD + """
     <button class="btn btn--primary" id="submit-btn" type="submit">Submit</button>
   </form>
   <p class="feedback" id="feedback" aria-live="polite"></p>
+  <a class="btn btn--primary" id="next-btn" href="{{ url_for('camera') }}" hidden>Next &#8594;</a>
 </main>
 <script>""" + CHALLENGE_JS + """</script>""" + BASE_TAIL
 
