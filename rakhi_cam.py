@@ -318,28 +318,35 @@ function mapGuideToVideoCoords(video, guideEl, frameEl) {
   return { x: guideCenterX * scale, y: guideCenterY * scale, radius: (guideRect.width / 2) * scale };
 }
 
-// Each visual layer is its own function so the composition (thread, then
-// bead cluster, then tassels) reads top-to-bottom the same way the
-// drawing builds up, and any one layer can be restyled without touching
-// the others.
-function drawThread(ctx, x, y, radius) {
-  // A plain thin string wrapping the wrist — the reference photo's rakhi
-  // reads as a simple red thread carrying a bead cluster, not a thick
-  // decorative band in its own right, so the thread itself stays minimal.
+// Each visual layer is its own function so the composition (band, then
+// beads, then tails) reads top-to-bottom the same way the drawing builds
+// up, and any one layer can be restyled without touching the others.
+function drawThreadBand(ctx, x, y, radius) {
   ctx.save();
-  ctx.strokeStyle = "#C1272D";
-  ctx.lineWidth = Math.max(2, radius * 0.05);
+  ctx.strokeStyle = "#A81C24";
+  ctx.lineWidth = radius * 0.16;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.ellipse(x, y, radius * 0.95, radius * 0.28, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y, radius * 0.85, radius * 0.26, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Sheen: a lighter partial arc along the top edge suggests thread
-  // catching light, rather than a flat single-color line.
-  ctx.strokeStyle = "rgba(255, 214, 170, 0.4)";
-  ctx.lineWidth = Math.max(1, radius * 0.02);
+  // Braided look: short alternating gold/cream dashes layered on top of
+  // the solid red base, mimicking twisted thread instead of a flat band.
+  ctx.save();
+  ctx.setLineDash([radius * 0.09, radius * 0.09]);
+  ctx.lineWidth = radius * 0.08;
+  ctx.strokeStyle = "#E8B84B";
   ctx.beginPath();
-  ctx.ellipse(x, y - radius * 0.05, radius * 0.9, radius * 0.24, 0, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.ellipse(x, y, radius * 0.85, radius * 0.26, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Sheen: a lighter partial arc along the top edge suggests woven thread
+  // catching light, rather than a flat-filled ring.
+  ctx.strokeStyle = "rgba(255, 214, 170, 0.35)";
+  ctx.lineWidth = radius * 0.04;
+  ctx.beginPath();
+  ctx.ellipse(x, y - radius * 0.06, radius * 0.8, radius * 0.22, 0, Math.PI * 1.15, Math.PI * 1.85);
   ctx.stroke();
   ctx.restore();
 }
@@ -363,24 +370,63 @@ function drawBead(ctx, x, y, beadRadius, baseColor, highlightColor) {
   ctx.restore();
 }
 
-function drawBeadCluster(ctx, x, y, radius) {
-  // Palette matches the reference: pearl/cream, gold, and red beads
-  // packed tightly in the center, rather than spread evenly across the
-  // whole band — that density is what reads as "jewelry" vs "dots".
-  const pearl = { base: "#E8C9A0", highlight: "#FBEBD6" };
-  const gold = { base: "#B8860B", highlight: "#F4D06F" };
-  const red = { base: "#A81C24", highlight: "#E05A5A" };
-  const sequence = [gold, pearl, red, gold, red, pearl, gold];
+function drawFlowerMotif(ctx, x, y, petalRadius, petalColor) {
+  // Six petals arranged around the center — this sits *behind* the focal
+  // bead (drawn after) so it reads as a backing flower the bead is set
+  // into, the way real rakhi centerpieces are layered.
+  const petalCount = 6;
+  ctx.save();
+  ctx.fillStyle = petalColor;
+  for (let i = 0; i < petalCount; i++) {
+    const angle = (i / petalCount) * Math.PI * 2;
+    const px = x + Math.cos(angle) * petalRadius * 0.7;
+    const py = y + Math.sin(angle) * petalRadius * 0.7;
+    ctx.beginPath();
+    ctx.ellipse(px, py, petalRadius * 0.55, petalRadius * 0.32, angle, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
-  const spread = radius * 0.9;
-  const count = sequence.length;
-  sequence.forEach((palette, i) => {
-    const t = i / (count - 1); // 0..1 across the cluster
+function drawBeadRow(ctx, x, y, radius) {
+  const gold = { base: "#B8860B", highlight: "#F4D06F" };
+  const maroon = { base: "#7A1520", highlight: "#D65D5D" };
+  const focal = { base: "#C46A12", highlight: "#F6A94F" };
+
+  const count = 7;
+  const spread = radius * 1.1;
+  const positions = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1); // 0..1 across the row
     const bx = x + (t - 0.5) * spread;
     const arc = Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.5) * 2, 2)));
-    const by = y - radius * 0.12 * arc;
-    // Slight radius variation avoids a mechanically uniform row.
-    const beadRadius = radius * (0.09 + (i % 2 === 0 ? 0.02 : 0));
+    const by = y - radius * 0.16 * arc;
+    positions.push({ bx, by, isCenter: i === Math.floor(count / 2) });
+  }
+
+  // Flower backing goes down first so the focal bead sits "in" it rather
+  // than the two competing as separate flat shapes. Sized to stay inside
+  // the band's height so it doesn't poke out above the top edge.
+  const centerPos = positions.find((p) => p.isCenter);
+  drawFlowerMotif(ctx, centerPos.bx, centerPos.by, radius * 0.2, "#F6D28A");
+
+  // Small gold accent rings between neighboring beads add texture without
+  // competing for attention with the beads themselves.
+  ctx.save();
+  ctx.strokeStyle = "rgba(212, 160, 23, 0.55)";
+  ctx.lineWidth = Math.max(1, radius * 0.02);
+  for (let i = 0; i < positions.length - 1; i++) {
+    const midX = (positions[i].bx + positions[i + 1].bx) / 2;
+    const midY = (positions[i].by + positions[i + 1].by) / 2;
+    ctx.beginPath();
+    ctx.arc(midX, midY, radius * 0.04, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  positions.forEach(({ bx, by, isCenter }, i) => {
+    const palette = isCenter ? focal : i % 2 === 0 ? gold : maroon;
+    const beadRadius = isCenter ? radius * 0.19 : radius * 0.1;
     drawBead(ctx, bx, by, beadRadius, palette.base, palette.highlight);
   });
 }
@@ -407,17 +453,17 @@ function drawTassel(ctx, x, y, length, color) {
 
 function drawTails(ctx, x, y, radius) {
   ctx.save();
-  ctx.strokeStyle = "#C1272D";
-  ctx.lineWidth = Math.max(2, radius * 0.045);
+  ctx.strokeStyle = "#A81C24";
+  ctx.lineWidth = Math.max(2, radius * 0.05);
   ctx.lineCap = "round";
   [-1, 1].forEach((dir) => {
-    const startX = x + dir * radius * 0.9;
-    const endX = x + dir * radius * 1.0;
+    const startX = x + dir * radius * 0.8;
+    const endX = x + dir * radius * 0.9;
     ctx.beginPath();
-    ctx.moveTo(startX, y + radius * 0.08);
-    ctx.quadraticCurveTo(x + dir * radius * 1.3, y + radius * 0.8, endX, y + radius * 1.5);
+    ctx.moveTo(startX, y + radius * 0.1);
+    ctx.quadraticCurveTo(x + dir * radius * 1.2, y + radius * 0.8, endX, y + radius * 1.5);
     ctx.stroke();
-    drawTassel(ctx, endX, y + radius * 1.5, radius * 0.4, "#C1272D");
+    drawTassel(ctx, endX, y + radius * 1.58, radius * 0.4, "#A81C24");
   });
   ctx.restore();
 }
@@ -425,9 +471,9 @@ function drawTails(ctx, x, y, radius) {
 function drawRakhi(ctx, x, y, radius) {
   ctx.save();
   ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
-  ctx.shadowBlur = radius * 0.15;
-  ctx.shadowOffsetY = radius * 0.05;
-  drawThread(ctx, x, y, radius);
+  ctx.shadowBlur = radius * 0.2;
+  ctx.shadowOffsetY = radius * 0.06;
+  drawThreadBand(ctx, x, y, radius);
   ctx.restore();
 
   drawTails(ctx, x, y, radius);
