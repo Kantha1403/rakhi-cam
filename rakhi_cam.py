@@ -477,7 +477,7 @@ function drawRakhi(ctx, x, y, radius) {
   ctx.restore();
 
   drawTails(ctx, x, y, radius);
-  drawBeadCluster(ctx, x, y, radius);
+  drawBeadRow(ctx, x, y, radius);
 }
 
 function capturePhoto(els) {
