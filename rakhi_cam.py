@@ -12,7 +12,7 @@ Run:
 Camera access requires https:// or localhost — see the note at the
 bottom of this file for getting a shareable https link.
 """
-
+import os
 from flask import Flask, render_template_string, Response
 
 app = Flask(__name__)
@@ -538,9 +538,11 @@ def not_found(_error):
 
 
 if __name__ == "__main__":
-    # host=0.0.0.0 so a phone on the same network (or a tunnel like ngrok)
-    # can reach this — 127.0.0.1 only works on this machine.
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    # Render injects the port to bind via $PORT — hardcoding 5000 works
+    # locally but silently fails on Render, since it always proxies to
+    # whatever port $PORT specifies, never 5000 by default.
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)
 
 # ---------------------------------------------------------------------------
 # Getting a shareable link before tomorrow:
